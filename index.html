@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SolveCloud - Загрузка файлов</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            min-height: 100vh;
+        }
+        .upload-zone {
+            border: 2px dashed #4a5568;
+            transition: all 0.3s ease;
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #2196F3;
+            background: rgba(33, 150, 243, 0.1);
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .btn-primary {
+            background: #2196F3;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .btn-primary:hover {
+            background: #1976D2;
+            transform: translateY(-2px);
+        }
+        .btn-primary:disabled {
+            background: #555;
+        }
+        .loader {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid #2196F3;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+    <div class="w-full max-w-lg">
+        <!-- Logo -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-500 mb-4">
+                <span class="material-icons text-3xl text-white">cloud_upload</span>
+            </div>
+            <h1 class="text-3xl font-bold text-white">SolveCloud</h1>
+            <p class="text-gray-400 mt-2">Загружай файлы мгновенно</p>
+        </div>
+
+        <!-- Upload Card -->
+        <div class="glass rounded-2xl p-8">
+            <!-- Upload Zone -->
+            <div id="uploadZone" class="upload-zone rounded-xl p-10 text-center cursor-pointer">
+                <input type="file" id="fileInput" class="hidden" />
+                <span class="material-icons text-5xl text-gray-400 mb-4">cloud_upload</span>
+                <p class="text-gray-300 text-lg mb-2">Перетащи файл сюда</p>
+                <p class="text-gray-500 text-sm">или нажми для выбора</p>
+            </div>
+
+            <!-- File Info -->
+            <div id="fileInfo" class="hidden mt-6">
+                <div class="flex items-center gap-4 p-4 bg-white/5 rounded-xl">
+                    <span class="material-icons text-3xl text-blue-400">insert_drive_file</span>
+                    <div class="flex-1 min-w-0">
+                        <p id="fileName" class="text-white font-medium truncate"></p>
+                        <p id="fileSize" class="text-gray-400 text-sm"></p>
+                    </div>
+                    <button id="removeFile" class="p-2 hover:bg-white/10 rounded-lg transition">
+                        <span class="material-icons text-gray-400">close</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Upload Button -->
+            <button id="uploadBtn" class="btn-primary w-full py-4 rounded-xl text-white font-semibold mt-6 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                <span class="material-icons">upload</span>
+                Загрузить файл
+            </button>
+
+            <!-- Loading -->
+            <div id="loading" class="hidden mt-6 text-center">
+                <div class="loader mx-auto mb-4"></div>
+                <p class="text-gray-300">Загрузка файла...</p>
+            </div>
+
+            <!-- Result -->
+            <div id="result" class="hidden mt-6">
+                <p class="text-green-400 text-center mb-3 flex items-center justify-center gap-2">
+                    <span class="material-icons">check_circle</span>
+                    Файл загружен!
+                </p>
+                <div class="flex gap-2">
+                    <input type="text" id="urlInput" class="flex-1 bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white text-sm" readonly />
+                    <button id="copyBtn" class="px-4 py-3 bg-blue-500 hover:bg-blue-600 rounded-lg transition flex items-center gap-2">
+                        <span class="material-icons">content_copy</span>
+                    </button>
+                </div>
+                <p id="copyText" class="text-gray-500 text-center text-sm mt-2 hidden">Скопировано!</p>
+            </div>
+
+            <!-- Error -->
+            <div id="error" class="hidden mt-6 p-4 bg-red-500/20 border border-red-500/50 rounded-xl">
+                <p class="text-red-300 text-center flex items-center justify-center gap-2">
+                    <span class="material-icons">error</span>
+                    <span id="errorText"></span>
+                </p>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <p class="text-center text-gray-500 text-sm mt-8">
+            © 2024 SolveCloud. Все файлы хранятся в GitHub
+        </p>
+    </div>
+
+    <script>
+        // Конфигурация
+        const CONFIG = {
+            GITHUB_TOKEN: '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',
+            GITHUB_OWNER: 'domenosso',
+            GITHUB_REPO: 'SolveCloudFiles',
+            GITHUB_BRANCH: 'main'
+        };
+
+        // DOM элементы
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const removeFile = document.getElementById('removeFile');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        const urlInput = document.getElementById('urlInput');
+        const copyBtn = document.getElementById('copyBtn');
+        const copyText = document.getElementById('copyText');
+        const error = document.getElementById('error');
+        const errorText = document.getElementById('errorText');
+
+        let selectedFile = null;
+
+        // Форматирование размера файла
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Б';
+            const k = 1024;
+            const sizes = ['Б', 'КБ', 'МБ', 'ГБ'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // Обработка drag & drop
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileSelect(files[0]);
+            }
+        });
+
+        // Клик по зоне загрузки
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFileSelect(e.target.files[0]);
+            }
+        });
+
+        // Выбор файла
+        function handleFileSelect(file) {
+            selectedFile = file;
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            fileInfo.classList.remove('hidden');
+            uploadBtn.disabled = false;
+            result.classList.add('hidden');
+            error.classList.add('hidden');
+        }
+
+        // Удаление файла
+        removeFile.addEventListener('click', () => {
+            selectedFile = null;
+            fileInput.value = '';
+            fileInfo.classList.add('hidden');
+            uploadBtn.disabled = true;
+        });
+
+        // Загрузка файла
+        uploadBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            uploadBtn.classList.add('hidden');
+            loading.classList.remove('hidden');
+            error.classList.add('hidden');
+
+            try {
+                // Читаем файл
+                const arrayBuffer = await selectedFile.arrayBuffer();
+                const base64 = btoa(
+                    new Uint8Array(arrayBuffer)
+                        .reduce((data, byte) => data + String.fromCharCode(byte), '')
+                );
+
+                // Генерируем уникальное имя файла
+                const timestamp = Date.now();
+                const randomStr = Math.random().toString(36).substring(2, 8);
+                const ext = selectedFile.name.split('.').pop() || 'bin';
+                const fileNameForGit = `${timestamp}-${randomStr}.${ext}`;
+
+                // GitHub API - создание/обновление файла
+                const apiUrl = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/contents/${fileNameForGit}`;
+                
+                const response = await fetch(apiUrl, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${CONFIG.GITHUB_TOKEN}`,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/vnd.github.v3+json'
+                    },
+                    body: JSON.stringify({
+                        message: `Upload ${fileNameForGit}`,
+                        content: base64,
+                        branch: CONFIG.GITHUB_BRANCH
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.message || 'Ошибка загрузки');
+                }
+
+                const data = await response.json();
+                
+                // Формируем прямую ссылку на файл
+                const rawUrl = `https://raw.githubusercontent.com/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/${CONFIG.GITHUB_BRANCH}/${fileNameForGit}`;
+                
+                urlInput.value = rawUrl;
+                loading.classList.add('hidden');
+                result.classList.remove('hidden');
+
+            } catch (err) {
+                loading.classList.add('hidden');
+                uploadBtn.classList.remove('hidden');
+                errorText.textContent = err.message || 'Произошла ошибка при загрузке';
+                error.classList.remove('hidden');
+            }
+        });
+
+        // Копирование ссылки
+        copyBtn.addEventListener('click', () => {
+            urlInput.select();
+            navigator.clipboard.writeText(urlInput.value).then(() => {
+                copyText.classList.remove('hidden');
+                setTimeout(() => {
+                    copyText.classList.add('hidden');
+                }, 2000);
+            });
+        });
+    </script>
+</body>
+</html>
